@@ -1,0 +1,40 @@
+name: publish-dist
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: '要发布的构建 run id'
+        required: true
+        default: '46445774848'
+      tag:
+        description: 'Release tag'
+        required: true
+        default: 'finasu-builtin-v1.8.1'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 下载构建产物
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh run download "${{ inputs.run_id }}" --repo "${{ github.repository }}" -D dist
+          find dist -maxdepth 2 -type f -printf '%p %s\n'
+
+      - name: 发布 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ inputs.tag }}"
+          gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "${{ github.repository }}" \
+              --title "FinaSU Built-In (realme Neo7, 6.1.157)" \
+              --notes "FinaSU v1.8.1 内建内核，管理器签名已钉官方 APK。刷入前确认 init_boot 为原厂。"
+          find dist -type f \( -name '*.img' -o -name '*.zip' -o -name 'SHA256SUMS.txt' -o -name 'config.used' \) -exec gh release upload "$TAG" {} --repo "${{ github.repository }}" --clobber \;
+          gh release view "$TAG" --repo "${{ github.repository }}" --json assets --jq '.assets[]|{name,size}'
