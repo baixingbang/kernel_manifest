@@ -1,0 +1,90 @@
+name: build-finasu
+
+on:
+  workflow_dispatch:
+    inputs:
+      finasu_ref:
+        description: 'FinaSU 引用（tag/commit）'
+        required: false
+        default: 'v1.8.1'
+      kernel_commit:
+        description: '内核源码提交'
+        required: false
+        default: '822beed40827f1e9a103bc06ab4714a670080b72'
+      clean:
+        description: '忽略 ccache 全量编译'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  TZ: Asia/Shanghai
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 4G
+  CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
+  CCACHE_NOHASHDIR: "true"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 腾出磁盘空间
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - name: 安装构建依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev \
+            ccache lz4 zip unzip cpio rsync python3 dwarves
+
+      - name: ccache 缓存
+        if: ${{ !inputs.clean }}
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-finasu-${{ inputs.finasu_ref }}-${{ inputs.kernel_commit }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-finasu-${{ inputs.finasu_ref }}-${{ inputs.kernel_commit }}-
+            ccache-finasu-${{ inputs.finasu_ref }}-
+
+      - name: 编译
+        env:
+          FINASU_REF: ${{ inputs.finasu_ref }}
+          KERNEL_COMMIT: ${{ inputs.kernel_commit }}
+        run: |
+          set -o pipefail
+          export PATH="/usr/lib/ccache:$PATH"
+          bash scripts/build.sh 2>&1 | tee build.log
+          ccache -s || true
+
+      - name: 打包 boot.img 与 AK3
+        run: |
+          set -o pipefail
+          bash scripts/package.sh 2>&1 | tee package.log
+
+      - name: 上传产物
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finasu-builtin-${{ inputs.finasu_ref }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            dist/Image
+            dist/boot-*.img
+            dist/AnyKernel3-*.zip
+            dist/config.used
+            dist/vmlinux.symvers
+            dist/System.map
+            dist/SHA256SUMS.txt
+            build.log
+            package.log
