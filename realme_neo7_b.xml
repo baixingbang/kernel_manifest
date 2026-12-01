@@ -5,7 +5,7 @@
   <remote fetch="https://github.com/OnePlusOSS" name="oneplus"/>
   <default remote="clo-la" revision="dummy_revision" sync-c="true" sync-tags="false"/>
   <!-- <project remote="origin" name="android_kernel_common_realme_mt6989" path="kernel_platform/common" revision="realme/mt6989_b_16.0.0_neo7"> -->
-  <project remote="oneplus" name="OnePlusOSS/android_kernel_oneplus_mt6989" path="kernel-6.1" revision="oneplus/mt6989_b_16.0.0_ace5_race">
+  <project remote="oneplus" name="android_kernel_oneplus_mt6989" path="kernel-6.1" revision="oneplus/mt6989_b_16.0.0_ace5_race">
     <linkfile dest="kernel_platform/common" src="."/>
   </project>
   <project remote="origin" name="realme_neo7-AndroidB-vendor-source" path="./" revision="master"/>
